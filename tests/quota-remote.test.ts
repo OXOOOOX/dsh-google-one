@@ -345,20 +345,38 @@ describe('AgYQuotaService 经 Cordis Proxy 调用', () => {
     expect(results.map((item) => item.status)).toEqual(['ok', 'ok'])
   })
 
-  it('默认不调用 agy：有 CLI 但开关关闭时走内置直连，Credits 为 unavailable', async () => {
+  it('ACP 模式开关关闭时不调用 CLI 或内部额度接口', async () => {
     const run = vi.fn<CliRun>(async () => { throw new Error('不应 spawn agy') })
-    const fetchImpl = vi.fn(async () => { throw new Error('ENOENT-token') })
+    const fetchImpl = vi.fn(async () => { throw new Error('不应发出 HTTP 请求') })
+    const readFileImpl = vi.fn(async () => { throw new Error('不应读取私有凭据') })
     const ctx = new Context()
     ctx.plugin(AgYQuotaService, {
       cli: { run, cliPath: '/fake/agy' },
-      deps: { homedir: () => '/fake/home', readFileImpl: async () => { throw new Error('ENOENT') }, fetchImpl },
+      deps: { homedir: () => '/fake/home', readFileImpl, fetchImpl },
     })
     await new Promise((resolve) => setTimeout(resolve, 0))
-    const service = ctx.get(AGY_QUOTA_SERVICE) as AgYQuotaService
-    const snapshot = await service.refresh()
+    const snapshot = await (ctx.get(AGY_QUOTA_SERVICE) as AgYQuotaService).refresh()
+    expect(snapshot).toMatchObject({ status: 'error', error: { code: 'not-fetched' },
+      credits: { status: 'unavailable', error: { code: 'cli-disabled' } } })
+    expect(snapshot.error?.message).toContain('已禁止直连内部额度接口')
     expect(run).not.toHaveBeenCalled()
-    expect(snapshot.credits).toMatchObject({ status: 'unavailable', error: { code: 'cli-disabled' } })
-    expect(snapshot.credits?.error?.message).toContain('未开启 agy CLI 取数')
+    expect(fetchImpl).not.toHaveBeenCalled()
+    expect(readFileImpl).not.toHaveBeenCalled()
+  })
+
+  it('ACP 模式打开 CLI 取数但找不到 CLI 时也不回退到内部额度接口', async () => {
+    const fetchImpl = vi.fn(async () => { throw new Error('不应发出 HTTP 请求') })
+    const readFileImpl = vi.fn(async () => { throw new Error('不应读取私有凭据') })
+    const ctx = new Context()
+    ctx.plugin(AgYQuotaService, { cliQuotaEnabled: () => true, resolveCli: () => undefined,
+      deps: { homedir: () => '/fake/home', readFileImpl, fetchImpl } })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    const snapshot = await (ctx.get(AGY_QUOTA_SERVICE) as AgYQuotaService).refresh()
+    expect(snapshot).toMatchObject({ status: 'error', error: { code: 'not-fetched' },
+      credits: { status: 'unavailable', error: { code: 'cli-unavailable' } } })
+    expect(snapshot.error?.message).toContain('未找到官方 agy CLI')
+    expect(fetchImpl).not.toHaveBeenCalled()
+    expect(readFileImpl).not.toHaveBeenCalled()
   })
 
   it('代理模式取数不依赖 agy：默认只走代理账户，打开开关后仅 Credits 调用 CLI', async () => {
@@ -394,7 +412,9 @@ describe('AgYQuotaService 经 Cordis Proxy 调用', () => {
     ctx.plugin(AgYQuotaService, { cli: { run, cliPath: '/fake/agy' }, cliQuotaEnabled: () => enabled })
     await new Promise((resolve) => setTimeout(resolve, 0))
     const service = ctx.get(AGY_QUOTA_SERVICE) as AgYQuotaService
-    expect((await service.refresh()).credits?.status).toBe('unavailable')
+    const disabled = await service.refresh()
+    expect(disabled.error?.code).toBe('not-fetched')
+    expect(disabled.credits?.status).toBe('unavailable')
     expect(run).not.toHaveBeenCalled()
     enabled = true
     const fresh = await service.refresh()

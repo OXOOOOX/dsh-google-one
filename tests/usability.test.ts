@@ -206,45 +206,20 @@ describe('额度失败保留旧值', () => {
     expect(recovered.stale).toBeUndefined()
   })
 
-  it('HTTP 回退路径同样保留上次成功数据：刷新失败不退化为「额度读取失败」', async () => {
-    let healthy = true
-    const SUMMARY = { groups: [{ displayName: 'Gemini 模型', buckets: [{ bucketId: '5h', displayName: '5 小时', window: '5h', remainingFraction: 0.625 }] }] }
-    const json = (value: unknown): Response => new Response(JSON.stringify(value), { status: 200, headers: { 'Content-Type': 'application/json' } })
-    const fetchImpl: typeof fetch = async (input) => {
-      const url = String(input)
-      if (url.endsWith(':loadCodeAssist')) {
-        if (!healthy) return new Response('internal error', { status: 500 })
-        return json({ cloudaicompanionProject: 'proj-1' })
-      }
-      if (url.endsWith(':retrieveUserQuotaSummary')) return json(SUMMARY)
-      return new Response('{}', { status: 404 })
-    }
-    const deps = {
-      homedir: () => HOME,
-      // 只提供 CLI 登录态（token 新鲜，不需要换发）；其余路径一律 ENOENT，
-      // 不触碰真实文件（包括本机真实存在的 agy.exe）。
-      readFileImpl: async (path: string) => {
-        if (path.endsWith('antigravity-oauth-token')) {
-          return JSON.stringify({ token: { access_token: 'A', expiry: '2099-01-01T00:00:00Z' } })
-        }
-        throw new Error('ENOENT')
-      },
-      fetchImpl,
-      baseUrl: 'https://fake.example/v1internal',
-    }
+  it('关闭 CLI 后不回退 HTTP，也不复用先前 CLI 账户的额度快照', async () => {
+    let enabled = true
+    const run: CliRun = async (request) => ({ exitCode: 0, stderr: '', stdout: request.argv.includes('/credits') ? CREDITS : USAGE })
     const ctx = new Context()
-    ctx.plugin(AgYQuotaService, { deps })
+    ctx.plugin(AgYQuotaService, { cli: { run, cliPath: '/fake/agy' }, cliQuotaEnabled: () => enabled,
+      deps: { fetchImpl: async () => { throw new Error('内部 HTTP 额度接口不应调用') } } })
     await new Promise((resolve) => setTimeout(resolve, 0))
     const service = ctx.get(AGY_QUOTA_SERVICE) as AgYQuotaService
-    const first = await service.refresh()
-    expect(first).toMatchObject({ status: 'ok' })
-    expect(first.groups).toHaveLength(1)
-    healthy = false
-    const failed = await service.refresh()
-    // 与 CLI 主路径同一条 stale 保留语义：显示旧数据 + stale 标记，而不是整页报错。
-    expect(failed).toMatchObject({ status: 'ok', stale: true })
-    expect(failed.staleReason).toMatch(/HTTP 500|失败/)
-    expect(failed.groups).toHaveLength(1)
+    expect((await service.refresh()).status).toBe('ok')
+    enabled = false
+    const disabled = await service.refresh()
+    expect(disabled).toMatchObject({ status: 'error', error: { code: 'not-fetched' } })
+    expect(disabled.groups).toEqual([])
+    expect((await service.read()).groups).toEqual([])
   })
 
   it('同一 tick 的快照读取不拦截真正的上游刷新', async () => {

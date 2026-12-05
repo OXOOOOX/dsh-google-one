@@ -32,7 +32,7 @@ window.__ModuleLoader__.load({
     /** Live fields owned by this card; ordinary fields stay in the host config editor. */
     const FIELDS = [
       { key: 'proxyMode', group: 'mode', checkbox: true, label: msg('使用代理模式'), hint: msg('直连上游；需启用代理路由并连接代理账户。') },
-      { key: 'cliQuotaEnabled', group: 'quota', checkbox: true, label: msg('使用 agy CLI 补充额度'), hint: msg('默认不启动 agy；开启后才读取 AI Credits。') },
+      { key: 'cliQuotaEnabled', group: 'quota', checkbox: true, label: msg('用官方 agy CLI 查询额度'), hint: msg('ACP 模式关闭时额度未知，不会直连内部额度接口；开启后查询套餐额度及 AI Credits。') },
       { key: 'autoWarmup', group: 'general', checkbox: true, defaultChecked: true, acpOnly: true, label: msg('启动时自动预热'), hint: msg('不发送消息；下次启用插件时生效。') },
       { key: 'reuseSessions', group: 'general', checkbox: true, defaultChecked: true, acpOnly: true, label: msg('复用 ACP 会话'), hint: msg('只发送新增消息；上下文不一致时自动重建。') },
       { key: 'proxyUrl', group: 'network', label: msg('出网代理'), placeholder: 'http://127.0.0.1:7890', hint: msg('留空继承宿主代理环境。') },
@@ -748,7 +748,7 @@ window.__ModuleLoader__.load({
             cliQuotaOn: (dirtyKeys.includes('cliQuotaEnabled') ? baseline.current.cliQuotaEnabled : draft.cliQuotaEnabled) === true,
             cliQuotaDirty: dirtyKeys.includes('cliQuotaEnabled') }),
           h('section', { style: PANEL, 'aria-label': t('额度取数方式') },
-            h(SectionHeading, { title: t('CLI 额度（可选）') }),
+            h(SectionHeading, { title: t('官方 CLI 额度') }),
             h(SettingsFields, { ...fieldProps, fields: fieldsFor('quota') }))),
 
         h('div', { id: 'agy-settings-page-advanced', role: 'tabpanel', style: pageStyle('advanced') },
@@ -904,7 +904,7 @@ window.__ModuleLoader__.load({
     function SettingsQuotaPanel({ readQuota, source, accountRevision, cliQuotaOn, cliQuotaDirty }) {
       const { data, refreshing, load } = useQuota(readQuota, true, source, undefined, accountRevision)
       return h('section', { style: PANEL, 'aria-label': t('套餐额度查询') },
-        h(SectionHeading, { title: t('套餐额度'), description: t(source === PROXY_PROVIDER ? '代理账户' : 'ACP 账户') + (cliQuotaDirty ? t(' · CLI 开关未保存') : cliQuotaOn ? t(' · CLI 补充取数') : ''),
+        h(SectionHeading, { title: t('套餐额度'), description: t(source === PROXY_PROVIDER ? '代理账户' : 'ACP 账户') + (cliQuotaDirty ? t(' · CLI 开关未保存') : cliQuotaOn ? t(' · 官方 CLI 取数') : ''),
           action: h('button', { type: 'button', style: ACTION, disabled: !readQuota || refreshing, 'aria-busy': refreshing || undefined, onClick: () => load(true) }, t(refreshing ? '正在拉取…' : '拉取额度')) }),
         data && (data.error?.code !== 'not-fetched' || data.credits?.status === 'ok') ? QuotaDetails({ data, refreshing, source }) : h('p', { role: 'status', style: { margin: 0, fontSize: '12px', lineHeight: 1.5, opacity: .65 } }, t(refreshing ? '正在拉取…' : '暂无额度快照')))
     }

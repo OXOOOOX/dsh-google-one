@@ -9,7 +9,7 @@
 1. **ACP 模式（默认）**：模型生成走官方 ACP（stdio, ACP v1），工具执行仍由 DSH 校验、审批与执行。
 2. **代理模式（默认关闭，`proxyMode`）**：插件自持 OAuth 登录态，以 agy CLI 线身份直连 Cloud Code Assist（`antigravity-proxy` 路由），不 spawn 官方进程；开启时 ACP 路由注销，关闭时恢复。
 
-本包是 Host + Web Client bundle，含两行组件（`llm-antigravity-acp` 与 `antigravity-proxy-router`），不修改 DSH Core，也不把官方 CLI 包装成聊天接口。
+本包是 Host + Web Client bundle，含两行组件（`llm-antigravity-acp` 与 `antigravity-proxy-router`），不修改 DSH Core，也不把官方 CLI 包装成聊天接口。本 fork 的 `legacy-0.1.48-cli-quota` 分支限定 ACP 额度仅来自官方 CLI，缺少或关闭时显示未知，不回退私有额度 HTTP；代理模式仍是独立且默认关闭的直连链路。
 
 npm 包名 `dsh-bundle-antigravity-host`、provider ID `antigravity-acp` / `antigravity-proxy`、内部插件名 `llm-antigravity-acp` / `antigravity-proxy-router` 不混用。
 

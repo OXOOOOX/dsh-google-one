@@ -2,11 +2,15 @@
 
 [返回主页](../README.md) · [配置](configuration.md) · [更新记录](changelog.md) · [开发与验证](development.md)
 
-本文对应 `dsh-bundle-antigravity-host` **0.1.38**。安装或连接成功不等于真实模型生成、图片识别或所有平台已验收。
+本文的安装与额度说明适用于本 fork 的 `legacy-0.1.48-cli-quota` 分支；其余历史章节保留原版说明，需以代码为准。安装或连接成功不等于真实模型生成、图片识别或所有平台已验收。
 
 ## 安装与更新
 
-### npm 包
+### 本 fork 的跨设备分发
+
+在每台设备分别安装并登录官方 `agy` CLI，然后从本 fork 的固定提交（不要用上游 npm 包）获取源码并执行 `npm ci`、`npm run check`、`npm pack`。将生成的 `.tgz` 作为单包安装到目标 DSH Profile；核对插件已启用，设置 `cliQuotaEnabled: true`，并保持 `proxyMode: false`、`antigravity-proxy-router` 禁用。各设备 CLI 路径与登录态不能通过 GitHub 同步。若要升级 Desktop，先备份并检查现有 Profile 配置，使用 Desktop 自带 CLI 的单包安装入口，勿在受管 Profile 里直接运行 npm。发布前本节仅为操作步骤，不代表 Release 或另一台设备已验收。
+
+### 上游 npm 包（不是本 fork）
 
 ```console
 # 公共 CLI 的 Web profile 示例
@@ -20,13 +24,13 @@ dsh plugin --profile web add dsh-bundle-antigravity-host@0.1.24
 
 ### 本地产物
 
-在源码仓库完成构建并打包后，也可安装本地 tarball：
+在本 fork 源码仓库完成构建并打包后，可安装本地 tarball（实际命令依目标 CLI 的 `plugin --help`）：
 
 ```console
-dsh plugin --profile web add ./dsh-bundle-antigravity-host-0.1.24.tgz
+dsh plugin --profile web add ./dsh-bundle-antigravity-host-0.1.48.tgz
 ```
 
-文件名以实际打包结果为准；构建与打包步骤见[开发说明](development.md#构建与本地打包)。本仓库现有发布工作流发布到 npm，**不生成 GitHub Release tarball**，因此没有可用的 `releases/latest/download/...` 安装入口。
+文件名以实际打包结果为准；构建与打包步骤见[开发说明](development.md#构建与本地打包)。`.tgz` 的内部版本仍为 `0.1.48`，安装后需核对包内容/提交来源，不能只靠版本号区分上游原版。当前没有自动 GitHub Release tarball 发布工作流；不要假设存在 `releases/latest/download/...`。
 
 ### Desktop 与启用
 
@@ -153,19 +157,19 @@ ACP / 代理模式切换时，药丸清空旧模式的额度并立即重新读�
 
 | 数据 | 优先来源 | 回退 / 限制 |
 |---|---|---|
-| 套餐额度（默认） | ACP 模式走 Cloud Code Assist HTTP；代理模式走代理账户 | 不 spawn `agy`。HTTP 产品授权不匹配可能返回 403 |
-| 套餐额度（打开 CLI 取数） | `agy -p /usage --output-format json` 的 `command.data.groups[].buckets[]` | 两种模式都走 CLI；未找到 agy 时 ACP 回落 HTTP |
-| 套餐额度（代理模式，默认） | 当前账户的 `retrieveUserQuotaSummary`；`loadCodeAssist` 提供项目及订阅档位信息 | 项目探测失败时可使用该账户已保存的项目，401/403 仍换发一次；未登录时报 `token-missing` |
+| 套餐额度（ACP 模式，CLI 关闭或缺失） | 无 | 显示未知；不会直连内部额度接口或借用之前 CLI 快照 |
+| 套餐额度（ACP 模式，打开 CLI 取数） | `agy -p /usage --output-format json` 的 `command.data.groups[].buckets[]` | 找不到官方 CLI 时显示未知，不回退 HTTP |
+| 套餐额度（代理模式，默认） | 当前账户的 `retrieveUserQuotaSummary`；`loadCodeAssist` 提供项目及订阅档位信息 | 代理模式为单独的自持 OAuth / 直连链路，并非官方 CLI；默认关闭。项目探测失败时可使用该账户已保存的项目，401/403 仍换发一次；未登录时报 `token-missing` |
 | AI Credits | 仅当 `cliQuotaEnabled` 为真时：`agy -p /credits --output-format json` 的 `command.data.remaining_credits`，可选 `plan_name` | 默认不查询（`cli-disabled`，界面隐藏区块）；开关开启但 CLI 缺失等故障以 `cli-unavailable` 等错误码显示，不从套餐额度推算 |
 | 模型目录 | 会话观测与 `agy models` | 手动强制刷新无 CLI 时尝试非交互 ACP 发现；代理模式为审计快照 ∩ `fetchAvailableModels` |
 
 ACP 目录发现沿用排队、握手与会话请求各阶段的超时，不再额外套用普通请求或客户端 60 秒总期限。预热、目录发现和能力准备优先复用已有空闲 worker，不因聊天粘性额外扩容。
 
-`agyQuota.read` 只读快照，不等待在途刷新；`agyQuota.refresh` 与宿主定时拉取合并同一账户的在途操作。每种模式最多保存一份快照，只有身份匹配才恢复磁盘数据。CLI 额度 / 余额命令各有 45 秒超时，HTTP 回退的换发与 Cloud Code Assist 请求各有 20 秒超时。套餐额度与 Credits 分别保留有效值、更新时间与错误；查询失败保留同账户的旧值，上游明确无余额信息时撤下旧余额。Credits 校验成功状态、命令与非负安全整数金额；真实零显示 0，缺字段显示未知。不请求购买、不自动开启 `useG1Credits`。
+`agyQuota.read` 只读快照，不等待在途刷新；`agyQuota.refresh` 与宿主定时拉取合并同一账户的在途操作。每种模式最多保存一份快照，只有身份匹配才恢复磁盘数据。CLI 额度 / 余额命令各有 45 秒超时；ACP 套餐额度不再提供 HTTP 回退。代理模式独立 HTTP 链路的换发与 Cloud Code Assist 请求各有 20 秒超时。套餐额度与 Credits 分别保留有效值、更新时间与错误；查询失败保留同账户的旧值，上游明确无余额信息时撤下旧余额。Credits 校验成功状态、命令与非负安全整数金额；真实零显示 0，缺字段显示未知。不请求购买、不自动开启 `useG1Credits`。
 
-HTTP 额度回退只读 CLI 登录材料，换发 access token 仅留内存，不写回 CLI 文件。所有 CLI 进程经宿主受管通道启动。日志与错误对 OAuth URL、Bearer、代理密码和结构化 token 脱敏，不回显正文或工具参数值。
+ACP 模式的历史 HTTP 额度回退实现仍留在代码中供独立测试，但当前额度服务不会调用它；代理模式继续通过自持 OAuth 登录态调用 Cloud Code Assist。所有 CLI 进程经宿主受管通道启动。日志与错误对 OAuth URL、Bearer、代理密码和结构化 token 脱敏，不回显正文或工具参数值。
 
-**历史实测，不是 0.1.24 GUI 验收：** 2026-10-16 本机 CLI `/usage` 返回三个组的 weekly / 5h 窗口；同账户 HTTP 回退曾返回产品授权 403。2026-10-22 既有 CLI `/credits` 记录为成功、零模型回合 / 零用量。当前任务未重跑这些在线调用；不能保证所有旧 CLI 支持相同 JSON 形态。
+**历史实测，不是本分支 GUI 验收：** 2026-10-16 本机 CLI `/usage` 返回三个组的 weekly / 5h 窗口；同账户 HTTP 回退曾返回产品授权 403。2026-10-22 既有 CLI `/credits` 记录为成功、零模型回合 / 零用量。当前任务未重跑这些在线调用；不能保证所有旧 CLI 支持相同 JSON 形态。
 
 官方参考：[安装与认证](https://antigravity.google/docs/cli/install.md)、[无头模式](https://antigravity.google/docs/cli/headless.md)、[AI Credits](https://antigravity.google/docs/cli/commands/credits.md)。本地 JSON 契约与官方 TUI 说明的覆盖范围不同。
 

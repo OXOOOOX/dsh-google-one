@@ -729,13 +729,12 @@ export function apply(ctx: Context, input: AntigravityPluginConfig): void {
   })
 
   // 额度监控：套餐额度取数服务 + Typert remote（供浏览器端药丸读取）。
-  // 默认不调用本机 agy：ACP 模式走 Cloud Code Assist HTTP，代理模式走代理账户。
-  // 仅当设置显式开启 cliQuotaEnabled 时才 spawn `agy -p /usage` 与 `/credits`
-  // （AI Credits 只能这样读）。取数只读，凭据不写回、不进日志。
+  // ACP 模式只允许官方 agy CLI 读取套餐额度；关闭开关或找不到 CLI 时显示未知，
+  // 不回退到私有 Cloud Code Assist 额度接口。代理模式保留原有独立账户逻辑。
+  // 显式开启 cliQuotaEnabled 后 spawn `agy -p /usage` 与 `/credits`。
   registerAgYQuotaRemote(ctx)
   ctx.plugin(AgYQuotaService, {
     control,
-    // HTTP 回退路径要从对应版本的缓存二进制里提取 OAuth client 元数据。
     deps: { cacheDir, acpVersion, cliPath: config.agyCliPath, fetchImpl: pluginFetch },
     cliQuotaEnabled: () => config.cliQuotaEnabled === true,
     resolveCli: () => { const cliPath = findCli(); return cliPath ? { run: cliRun, cliPath } : undefined },

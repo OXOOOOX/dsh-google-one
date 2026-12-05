@@ -30,7 +30,7 @@
 | `cancelGraceMs` | `30000` | 取消后等待 agent 确认停止的上限（毫秒）；`0` 表示不等待、立即回收进程。热启动约 10 秒，30 秒留出余量。 |
 | `idleRecycleMs` | `300000` | 保留进程的最长空闲时间（毫秒），超时回收释放内存；`0` 表示不设上限。适用于聊天、预热及目录发现结束；等待工具和取消排空不算空闲。5 分钟是插件资源策略，不代表上游缓存寿命。 |
 | `proxyMode` | `false` | 代理模式开关（即时生效，保存即切换，无需重载）。开启后生成改由本 bundle 的代理路由 `antigravity-proxy` 直连上游：插件自持登录态（先导入官方 CLI 登录态，缺失时 loopback OAuth），以 agy CLI 线身份请求 Cloud Code Assist；同时注销官方 ACP 路由 `antigravity-acp`。关闭恢复 ACP 模式。两模式互斥；额度药丸跟随当前模式取对应账户。图片输入需宿主附件服务在场：单图 4MP / 1MB 请求版本、整请求 12MB 内联预算，超预算按最旧优先协商 offload；附件服务缺席时报 `UNSUPPORTED_MODALITY`。 |
-| `cliQuotaEnabled` | `false` | 是否允许额度取数调用本机官方 `agy` CLI（即时生效）。默认关闭：任何模式都不 spawn `agy`，套餐额度走内置直连，AI Credits 不查询。开启后 ACP 模式运行 `agy -p /usage` 与 `agy -p /credits`；代理模式套餐额度仍用代理账户，只有 AI Credits 调用 `agy -p /credits`。需要本机已安装并登录官方 CLI。 |
+| `cliQuotaEnabled` | `false` | 是否允许额度取数调用本机官方 `agy` CLI（即时生效）。ACP 模式关闭或 CLI 缺失时额度未知，不回退内部 HTTP 额度接口；开启后运行 `agy -p /usage` 与 `agy -p /credits`。代理模式仍用独立代理账户查询套餐额度，仅 AI Credits 调用 CLI。每台设备均需单独安装并登录官方 CLI。 |
 
 示例（不包含代理密码或账号材料）：
 
@@ -85,7 +85,7 @@ ACP 官方 agent 在同一会话内会保留上下文（2026-10-23 真机验证�
 - **图片输入**：按当前账户目录的 `supportsImages` 字段判断，并需要宿主附件服务。同一家族只要有可用看图档位，就保留图片到请求派发；实际档位不支持时会提示切换。图片输出未接入代理模式。
 - **响应限制**：代理生成流原始响应与解压后内容各限 64 MiB，单个 SSE 帧限 2 MiB。模型目录沿用插件已有的 8 MiB 普通响应预算，并最多解析 512 个条目。这些预算不随模型输出配置变化。
 - **Claude 工具续聊**：中断工具批次后发新消息时，保留已有结果并标明其余结果未知。若尚未进入下一条消息且当前批次缺结果，会提示检查工具执行状态。
-- **额度**：默认不调用 `agy`。代理模式优先用已保存的项目请求 `retrieveUserQuotaSummary`；`loadCodeAssist` 临时不可用时仍可查询该项目的额度，但该次不显示订阅档位。ACP 模式走内置 Cloud Code Assist 直连。只有打开 `cliQuotaEnabled` 后，套餐额度与 AI Credits 才运行官方 CLI 只读命令。模式切换、退出、重新连接和开关翻转均失效旧快照，在途旧结果不覆盖新状态。打开 CLI 取数后，AI Credits 属于官方 CLI 账户，可能与代理账户不同。
+- **额度**：ACP 模式只允许官方 CLI 只读额度命令；关闭 `cliQuotaEnabled` 或找不到 CLI 时显示未知，不调用内部 HTTP 额度接口。代理模式维持独立代理账户查询：优先用已保存项目请求 `retrieveUserQuotaSummary`；`loadCodeAssist` 临时不可用时仍可查询已保存项目的额度。代理模式默认不启动 `agy`，开启开关后只有 AI Credits 使用 CLI。模式、账户或开关变化会失效旧快照；CLI 账户可能与代理账户不同。
 - **边界**：代理模式不 spawn 官方进程、没有 MCP 工具桥（工具仍由 DSH 自身执行面提供，与 ACP 模式相同）；429 不做多账户轮转，直接报 `RATE_LIMIT`；401/403 在未出块前换发一次重试一次——但 **403 且上游写明 `violation of Terms of Service` / `disabled in this account`** 时不再换发，直接报 `AGY_ACCOUNT_SUSPENDED` 并说明需要申诉（换发救不回被停用的账号）。
 - **工具 schema 净化**：本地 `$ref` 展开；对象的 `oneOf` / `anyOf` 分支可补充字段，但不能覆盖主 Schema 的字段定义。节点有 `items` 优先识别为数组，有 `properties` 则识别为对象；数组补齐 `items`，字符串枚举忽略空串与纯空白。
 

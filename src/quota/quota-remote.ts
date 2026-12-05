@@ -15,7 +15,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import type { InvocationDescriptor, TypertCodec, TypertSchema } from '@deepseek-ai/dsh-typert-protocol'
-import { fetchQuotaSnapshot, QuotaError, QUOTA_CACHE_MS } from '../runtime/quota.js'
+import { QuotaError, QUOTA_CACHE_MS } from '../runtime/quota.js'
 import type { CreditsSnapshot, QuotaDeps, QuotaSnapshot } from '../runtime/quota.js'
 import { fetchAgyCredits } from '../runtime/credits.js'
 import { fetchAgyUsage } from '../runtime/agy-cli.js'
@@ -174,7 +174,7 @@ export interface AgYQuotaServiceOptions {
   /**
    * 官方 CLI 只读取数通道（`agy -p /usage` 与 `agy -p /credits`）。
    * 仅当 {@link cliQuotaEnabled} 返回 true 时才会被使用；缺省 / 关闭时
-   * 任何模式都不 spawn agy（套餐额度走内置直连，AI Credits 不查询）。
+   * 不 spawn agy，也不直连任何内部额度接口。
    */
   cli?: { run: CliRun; cliPath: string }
   /** Re-detect installations without restarting the host. */
@@ -352,7 +352,12 @@ export class AgYQuotaService extends TypertRemoteService {
         mode === 'proxy'
           ? proxy === undefined ? Promise.resolve<QuotaSnapshot>({ status: 'error', updatedAt, groups: [], error: { code: 'request-failed', message: '代理额度服务未就绪' } })
             : fetchProxyQuotaSnapshot({ credential: proxy.credential, transport: proxy.transport, log: this._log }, this._lifetime.signal)
-          : cli ? fetchAgyUsage(cli.run, cli.cliPath) : fetchQuotaSnapshot({}, this._deps),
+          : cli ? fetchAgyUsage(cli.run, cli.cliPath) : Promise.resolve<QuotaSnapshot>({
+            status: 'error', updatedAt, groups: [],
+            error: { code: 'not-fetched', message: cliOn
+              ? '未找到官方 agy CLI，已禁止直连内部额度接口；请安装官方 agy CLI 后刷新'
+              : '已禁止直连内部额度接口；请开启 agy CLI 额度并安装官方 agy CLI' },
+          }),
         cli ? fetchAgyCredits(cli.run, cli.cliPath) : Promise.resolve(this.creditsUnavailable(cliOn, updatedAt)),
       ])
     } catch (error) {

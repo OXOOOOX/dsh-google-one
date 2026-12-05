@@ -21,7 +21,8 @@ function literals(text: string): string[] {
 function kernel(navigator?: { language: string }) {
   const start = source.indexOf('const EN_UI')
   const end = source.indexOf('function t(')
-  const tail = source.indexOf('\n}\n', end) + 3
+  const tail = source.indexOf('\n}', end) + 2
+  if (start < 0 || end < 0 || tail < 2) throw new Error('Client i18n kernel missing from bundle')
   return runInNewContext(`${source.slice(start, tail)}\n({ t, EN_MESSAGES })`, { navigator }) as {
     t: (source: unknown, params?: Record<string, unknown>) => unknown
     EN_MESSAGES: Record<string, string>

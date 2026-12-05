@@ -4,6 +4,11 @@
 
 记录源码与发布内容，不将本地构建、npm 发布和本机升级混为同一状态。日期采用 Asia/Hong_Kong。更早历史见 [Git 提交记录](https://github.com/KouzakiUmi/dsh-antigravity-acp/commits/main/)。
 
+## fork 分支 legacy-0.1.48-cli-quota · 2026-12-05
+
+- 基于 0.1.48 保留 ACP 模型选择器、额度药丸、自动刷新与原有设置界面。ACP 套餐额度仅允许官方 agy CLI：关闭开关或缺少 CLI 时不读取私有凭据、不调用内部 HTTP 额度接口，清空旧快照并显示未知；代理模式仍为单独的自持 OAuth / 直连链路，默认关闭。
+- 更新设置文案和取数说明，加入 CLI 缺失/关闭的无直连回退回归测试，修复旧版 i18n 测试的内核截取边界。以下历史条目描述当时的原版行为，不能直接套用于本分支。
+
 ## 0.1.48 · 2026-11-22
 
 - **修复 macOS / Linux 辅助程序缺执行位导致会话创建失败**（#3）：解压不还原 zip 中的 Unix 权限位，此前只给主程序 `agy_acp_server.par` 补 `0755`，同目录的 `localharness_external` 落盘为 `0644`；官方进程在 `session/new` 时拉起它，以 `PermissionError: [Errno 13]` 失败，DSH 只看到 `Internal error`。现在 posix 下同时为存在的普通文件 `localharness_external` 补执行位；缓存命中路径同样执行，旧版本遗留的缓存在下次启动时自动修复，无需重新下载。`binaryPath` / `AGY_ACP_BIN` 指定的文件不改权限。
